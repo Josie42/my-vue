@@ -8,6 +8,8 @@ const showEditor = ref(false)
 const editingId = ref(null)
 const confirmState = ref(null)
 const hoverRating = ref(0)
+const hoverRowId = ref(0)
+const viewMode = ref('list')
 
 const form = reactive({
   title: '',
@@ -154,6 +156,22 @@ function requestReset() {
           <h2>{{ music.onlyFavorite ? '我的收藏' : '全部歌曲' }}</h2>
         </div>
         <div class="topbar-actions">
+          <div class="view-switch" role="group" aria-label="展示方式">
+            <button
+              type="button"
+              :class="{ active: viewMode === 'list' }"
+              @click="viewMode = 'list'"
+            >
+              列表
+            </button>
+            <button
+              type="button"
+              :class="{ active: viewMode === 'card' }"
+              @click="viewMode = 'card'"
+            >
+              卡片
+            </button>
+          </div>
           <label class="search-box">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="11" cy="11" r="7" />
@@ -198,55 +216,94 @@ function requestReset() {
           </div>
         </div>
 
-        <div class="song-head">
-          <span></span>
-          <span>歌曲</span>
-          <span>歌手</span>
-          <span>专辑</span>
-          <span>评分</span>
-          <span>时长</span>
-          <span class="center">收藏</span>
-          <span class="center">操作</span>
-        </div>
+        <template v-if="viewMode === 'list'">
+          <div class="song-head">
+            <span></span>
+            <span>歌曲</span>
+            <span>歌手</span>
+            <span>专辑</span>
+            <span>评分</span>
+            <span>时长</span>
+            <span class="center">收藏</span>
+            <span class="center">操作</span>
+          </div>
 
-        <div v-if="music.filteredSongs.length" class="song-list">
-          <div
-            v-for="song in music.filteredSongs"
-            :key="song.id"
-            class="song-row"
-            :class="{ selected: music.selectedIds.includes(song.id) }"
-          >
-            <input
-              type="checkbox"
-              :checked="music.selectedIds.includes(song.id)"
-              :aria-label="`选择${song.title}`"
-              @change="music.toggleSelected(song.id)"
-            />
-            <div class="song-main">
-              <div class="cover" :style="coverStyle(song.id)">{{ song.title.slice(0, 1) }}</div>
-              <div class="song-title-wrap">
-                <strong>{{ song.title }}</strong>
-                <small>{{ song.favorite ? '已收藏' : '未收藏' }}</small>
+          <div v-if="music.filteredSongs.length" class="song-list">
+            <div
+              v-for="song in music.filteredSongs"
+              :key="song.id"
+              class="song-row"
+              :class="{ selected: music.selectedIds.includes(song.id) }"
+            >
+              <input
+                type="checkbox"
+                :checked="music.selectedIds.includes(song.id)"
+                :aria-label="`选择${song.title}`"
+                @change="music.toggleSelected(song.id)"
+              />
+              <div class="song-main">
+                <div class="cover" :style="coverStyle(song.id)">{{ song.title.slice(0, 1) }}</div>
+                <div class="song-title-wrap">
+                  <strong>{{ song.title }}</strong>
+                  <small>{{ song.favorite ? '已收藏' : '未收藏' }}</small>
+                </div>
+              </div>
+              <span class="cell">{{ song.artist }}</span>
+              <span class="cell">{{ song.album }}</span>
+              <div class="stars" @mouseleave="hoverRowId = 0">
+                <button
+                  v-for="n in 5"
+                  :key="n"
+                  type="button"
+                  class="star"
+                  :class="{ on: n <= (hoverRowId === song.id ? hoverRating : song.rating) }"
+                  :aria-label="`${song.title}评分${n}星`"
+                  @mouseenter="hoverRowId = song.id; hoverRating = n"
+                  @click="music.setRating(song.id, n)"
+                >
+                  ★
+                </button>
+              </div>
+              <span class="cell duration">{{ song.duration }}</span>
+              <div class="center">
+                <button
+                  type="button"
+                  class="heart-btn"
+                  :class="{ favorited: song.favorite }"
+                  :aria-label="`切换${song.title}收藏状态`"
+                  @click="music.toggleFavorite(song.id)"
+                >
+                  {{ song.favorite ? '♥' : '♡' }}
+                </button>
+              </div>
+              <div class="center actions">
+                <button type="button" class="text-btn" @click="openEdit(song)">编辑</button>
+                <button
+                  type="button"
+                  class="text-btn delete"
+                  @click="askDelete(`确定删除《${song.title}》吗？`, () => music.removeSong(song.id))"
+                >
+                  删除
+                </button>
               </div>
             </div>
-            <span class="cell">{{ song.artist }}</span>
-            <span class="cell">{{ song.album }}</span>
-            <div class="stars" @mouseleave="hoverRating = 0">
-              <button
-                v-for="n in 5"
-                :key="n"
-                type="button"
-                class="star"
-                :class="{ on: n <= (hoverRating || song.rating) }"
-                :aria-label="`${song.title}评分${n}星`"
-                @mouseenter="hoverRating = n"
-                @click="music.setRating(song.id, n)"
-              >
-                ★
-              </button>
-            </div>
-            <span class="cell duration">{{ song.duration }}</span>
-            <div class="center">
+          </div>
+        </template>
+
+        <div v-else-if="music.filteredSongs.length" class="card-grid">
+          <article
+            v-for="song in music.filteredSongs"
+            :key="song.id"
+            class="song-card"
+            :class="{ selected: music.selectedIds.includes(song.id) }"
+          >
+            <div class="card-top">
+              <input
+                type="checkbox"
+                :checked="music.selectedIds.includes(song.id)"
+                :aria-label="`选择${song.title}`"
+                @change="music.toggleSelected(song.id)"
+              />
               <button
                 type="button"
                 class="heart-btn"
@@ -257,7 +314,29 @@ function requestReset() {
                 {{ song.favorite ? '♥' : '♡' }}
               </button>
             </div>
-            <div class="center actions">
+            <div class="card-cover" :style="coverStyle(song.id)">
+              <span>{{ song.title.slice(0, 1) }}</span>
+              <small class="card-duration">{{ song.duration }}</small>
+            </div>
+            <div class="card-info">
+              <strong :title="song.title">{{ song.title }}</strong>
+              <p>{{ song.artist }} · {{ song.album }}</p>
+              <div class="stars" @mouseleave="hoverRowId = 0">
+                <button
+                  v-for="n in 5"
+                  :key="n"
+                  type="button"
+                  class="star"
+                  :class="{ on: n <= (hoverRowId === song.id ? hoverRating : song.rating) }"
+                  :aria-label="`${song.title}评分${n}星`"
+                  @mouseenter="hoverRowId = song.id; hoverRating = n"
+                  @click="music.setRating(song.id, n)"
+                >
+                  ★
+                </button>
+              </div>
+            </div>
+            <div class="card-actions">
               <button type="button" class="text-btn" @click="openEdit(song)">编辑</button>
               <button
                 type="button"
@@ -267,10 +346,10 @@ function requestReset() {
                 删除
               </button>
             </div>
-          </div>
+          </article>
         </div>
 
-        <div v-else class="empty">
+        <div v-if="music.filteredSongs.length === 0" class="empty">
           <p>🎧</p>
           <strong>没有找到歌曲</strong>
           <span>试试换个关键词，或添加一首新歌吧</span>
@@ -525,6 +604,31 @@ function requestReset() {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.view-switch {
+  display: flex;
+  padding: 3px;
+  height: 40px;
+  border: 1px solid #2d3042;
+  border-radius: 10px;
+  background: #161824;
+}
+
+.view-switch button {
+  padding: 0 12px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #8b8fa3;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.view-switch button.active {
+  background: linear-gradient(135deg, #a855f7, #ec4899);
+  color: #fff;
+  font-weight: 600;
 }
 
 .search-box {
@@ -796,6 +900,96 @@ input[type="checkbox"] {
 
 .text-btn.delete:hover {
   background: rgb(239 68 68 / 15%);
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 18px;
+  padding: 20px;
+}
+
+.song-card {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  border: 1px solid #262838;
+  border-radius: 14px;
+  background: #1a1c2b;
+  transition: border-color 0.2s, transform 0.2s;
+}
+
+.song-card:hover {
+  border-color: #a855f7;
+  transform: translateY(-2px);
+}
+
+.song-card.selected {
+  border-color: #a855f7;
+  background: rgb(168 85 247 / 10%);
+}
+
+.card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.card-cover {
+  position: relative;
+  display: grid;
+  height: 130px;
+  place-items: center;
+  border-radius: 12px;
+  color: #fff;
+  font-size: 46px;
+  font-weight: 700;
+  text-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+}
+
+.card-duration {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 45%);
+  color: #fff;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.card-info strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+}
+
+.card-info p {
+  overflow: hidden;
+  margin: 0;
+  color: #8b8fa3;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #262838;
 }
 
 .empty {
